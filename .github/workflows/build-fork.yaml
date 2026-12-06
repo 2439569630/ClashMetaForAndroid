@@ -29,6 +29,10 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v6
+        with:
+          # 默认只拉 1 个提交，导致 Release 的「本次更新」只能看到当前这条。
+          # 取全量历史才能对比上一个 tag、列出真正的代码改动。
+          fetch-depth: 0
 
       - name: Checkout submodules
         run: git submodule update --init --recursive --force
@@ -150,6 +154,23 @@ jobs:
           SIZE=$(du -h "$APK" | cut -f1)
           SHA=$(sha256sum "$APK" | cut -d' ' -f1)
 
+          # 与上一个 Release tag 对比，拿到真正的代码改动；
+          # 过滤掉 ci/docs/chore 这类不面向使用者的提交。
+          PREV=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          if [ -n "$PREV" ]; then
+            RANGE="${PREV}..HEAD"
+            echo "对比起点: $PREV"
+          else
+            RANGE="-15"
+            echo "没有历史 tag，取最近 15 次提交"
+          fi
+
+          CHANGES=$(git log $RANGE --no-merges --pretty=format:'%s (%h)' 2>/dev/null \
+            | grep -vE '^(ci|docs|chore|build)(\(|:)' \
+            | head -15 \
+            | sed 's/^/- /')
+          [ -z "$CHANGES" ] && CHANGES="- 本次仅构建配置或文档调整，无代码改动"
+
           {
             echo "## Clash Meta for Android v${VERSION}"
             echo ""
@@ -166,10 +187,7 @@ jobs:
             echo ""
             echo "### 本次更新"
             echo ""
-            echo '```'
-            git log -8 --pretty=format:'%s  (%h)'
-            echo ""
-            echo '```'
+            echo "$CHANGES"
             echo ""
             echo "### 安装"
             echo ""
