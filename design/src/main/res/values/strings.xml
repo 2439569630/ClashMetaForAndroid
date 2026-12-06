@@ -252,6 +252,8 @@
 
     <string name="show_traffic">Show Traffic</string>
     <string name="show_traffic_summary">Auto refresh traffic in notification</string>
+    <string name="promoted_notification">Live Updates</string>
+    <string name="promoted_notification_summary">Show running status in the status bar chip and lock screen</string>
 
     <string name="follow_system_android_10">Follow System (Android 10+)</string>
     <string name="always_dark">Always Dark</string>

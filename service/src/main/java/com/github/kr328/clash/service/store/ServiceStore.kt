@@ -65,4 +65,13 @@ class ServiceStore(context: Context) {
         key = "dynamic_notification",
         defaultValue = true
     )
+
+    /**
+     * 是否请求把通知提升为 Android 16 的实时更新（状态栏胶囊 / 厂商 ROM 的"岛"）。
+     * 默认开启。关闭后通知退化为普通常驻通知，不再上岛。
+     */
+    var promotedNotification by store.boolean(
+        key = "promoted_notification",
+        defaultValue = true
+    )
 }

@@ -11,6 +11,7 @@ import com.github.kr328.clash.common.util.setUUID
 import com.github.kr328.clash.design.MainDesign
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.remote.StatusClient
+import com.github.kr328.clash.service.StoppedNotification
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.util.startClashService
 import com.github.kr328.clash.util.stopClashService
@@ -92,11 +93,16 @@ class ExternalControlActivity : Activity(), CoroutineScope by MainScope() {
             Toast.makeText(this, R.string.unable_to_start_vpn, Toast.LENGTH_LONG).show()
             return
         }
+        // 服务起来后，那条"已停止"的墓碑通知就没意义了
+        StoppedNotification.cancel(this)
         Toast.makeText(this, R.string.external_control_started, Toast.LENGTH_LONG).show()
     }
 
     private fun stopClash() {
         stopClashService()
+        // 前台服务一停，实时更新通知会被系统连带移除，
+        // 这里补一条不依赖服务的普通通知，保留"重新启动"的入口
+        StoppedNotification.show(this)
         Toast.makeText(this, R.string.external_control_stopped, Toast.LENGTH_LONG).show()
     }
 

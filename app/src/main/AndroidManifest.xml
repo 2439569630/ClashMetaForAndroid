@@ -16,6 +16,10 @@
         tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Android 16 实时更新（Live Updates / 上岛）。非运行时权限，声明即可；
+         低于 Android 16 的系统会忽略它，通知按普通样式展示。 -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"
+        tools:ignore="UnusedAttribute" />
 
     <!-- Workaround for Android 17+ cross profile loopback networking restrictions.
          This permission allows CMFA to connect to loopback addresses and ports bound

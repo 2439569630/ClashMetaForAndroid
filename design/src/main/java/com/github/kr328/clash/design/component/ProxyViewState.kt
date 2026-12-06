@@ -25,6 +25,13 @@ class ProxyViewState(
     var background: Int = config.unselectedBackground
     var controls: Int = config.unselectedControl
 
+    /**
+     * 当前展示用的延迟值。
+     * 与 [proxy] 里快照的 delay 分开维护，这样健康检查过程中可以逐节点刷新，
+     * 而不必等整个 group 全部测完再重建列表。
+     */
+    var liveDelay: Int = proxy.delay
+
     private var delay: Int = 0
     private var selected: Boolean = false
     private var parentNow: String = ""
@@ -56,9 +63,9 @@ class ProxyViewState(
             subtitle = proxy.subtitle
         }
 
-        if (delay != proxy.delay) {
-            delay = proxy.delay
-            delayText = if (proxy.delay in 0..Short.MAX_VALUE) proxy.delay.toString() else ""
+        if (delay != liveDelay) {
+            delay = liveDelay
+            delayText = if (liveDelay in 0..Short.MAX_VALUE) liveDelay.toString() else ""
         }
 
         if (parentNow !== parent.now) {

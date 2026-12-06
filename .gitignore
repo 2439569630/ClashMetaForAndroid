@@ -64,3 +64,8 @@ google-services.json
 
 # MacOS
 .DS_Store
+
+# 本地构建产物与备份
+apk-archive/
+*.bak
+signing.properties

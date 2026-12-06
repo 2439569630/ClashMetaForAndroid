@@ -55,6 +55,13 @@ class ProxyPageAdapter(
             .recyclerView.invalidateChildren()
     }
 
+    /**
+     * 健康检查过程中局部刷新指定 group 的节点延迟，返回是否发生变化。
+     */
+    fun updateDelays(position: Int, delays: Map<String, Int>): Boolean {
+        return adapters.getOrNull(position)?.updateDelays(delays) ?: false
+    }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ProxyPageFactory.Holder {
         val holder = factory.newInstance()
 

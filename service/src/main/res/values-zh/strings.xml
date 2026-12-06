@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="clash_service_status_channel">Clash 状态</string>
+    <string name="clash_stopped_channel">Clash 停止状态</string>
+    <string name="clash_stopped_title">Clash 已停止</string>
+    <string name="clash_stopped_content">点击重新启动代理</string>
+    <string name="clash_stopped_action_start">启动</string>
+    <string name="clash_action_stop">停止</string>
+    <string name="clash_action_url_test">测延迟</string>
     <string name="running">正在运行</string>
     <string name="format_update_complete">更新 %s 成功</string>
     <string name="format_update_failure">"更新 %1$s: %2$s "</string>

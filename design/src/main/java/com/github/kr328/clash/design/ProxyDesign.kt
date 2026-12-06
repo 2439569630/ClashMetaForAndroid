@@ -83,6 +83,20 @@ class ProxyDesign(
         }
     }
 
+    /**
+     * 健康检查进行中时，把已经测出结果的节点延迟推给界面。
+     *
+     * 不重建列表、不改 urlTesting 状态，只重绘可见项，所以列表不会跳动，
+     * 进度圈也会一直转到整轮测试结束。
+     */
+    suspend fun updateDelays(position: Int, delays: Map<String, Int>) {
+        withContext(Dispatchers.Main) {
+            if (adapter.updateDelays(position, delays)) {
+                adapter.requestRedrawVisible()
+            }
+        }
+    }
+
     suspend fun showModeSwitchTips() {
         withContext(Dispatchers.Main) {
             Toast.makeText(context, R.string.mode_switch_tips, Toast.LENGTH_LONG).show()

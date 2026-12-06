@@ -83,10 +83,16 @@ class TunService : VpnService(), CoroutineScope by CoroutineScope(Dispatchers.De
     override fun onCreate() {
         super.onCreate()
 
-        if (StatusProvider.serviceRunning)
-            return stopSelf()
-
+        // 注意：这里**不能**因为 serviceRunning 已经是 true 就 stopSelf()。
+        //
+        // serviceRunning 是进程内静态标志，只有走 onDestroy 才会被置回 false。
+        // 服务被系统强杀（SIGKILL）时 onDestroy 不会执行，标志会残留 true；
+        // 此时 START_STICKY 拉起服务会走到这里，一旦 stopSelf 就再也起不来了，
+        // 表现就是"代理莫名其妙自己关了，且重开也立刻断"。
         StatusProvider.serviceRunning = true
+
+        // 服务重新起来后，清掉上次停止时留下的"已停止"通知
+        StoppedNotification.cancel(this)
 
         StaticNotificationModule.createNotificationChannel(this)
         StaticNotificationModule.notifyLoadingNotification(this)

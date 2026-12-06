@@ -69,9 +69,9 @@ class ClashService : BaseService() {
     override fun onCreate() {
         super.onCreate()
 
-        if (StatusProvider.serviceRunning)
-            return stopSelf()
-
+        // 与 TunService 同理：serviceRunning 是进程内静态标志，
+        // 服务被强杀时 onDestroy 不执行、标志残留 true，
+        // 若此时因 START_STICKY 重启而 stopSelf，服务就永远起不来了。
         StatusProvider.serviceRunning = true
 
         StaticNotificationModule.createNotificationChannel(this)

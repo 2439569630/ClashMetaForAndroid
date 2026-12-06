@@ -70,6 +70,8 @@
     <string name="settings">设置</string>
     <string name="show_traffic">显示流量</string>
     <string name="show_traffic_summary">在通知中自动刷新流量</string>
+    <string name="promoted_notification">上岛通知</string>
+    <string name="promoted_notification_summary">在状态栏胶囊和锁屏显示运行状态</string>
     <string name="allow_clash_auto_restart">允许 Clash 自动重启</string>
     <string name="auto_restart">自动重启</string>
     <string name="stopped">已停止</string>

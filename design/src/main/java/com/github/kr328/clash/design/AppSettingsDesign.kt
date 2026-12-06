@@ -98,6 +98,13 @@ class AppSettingsDesign(
             ) {
                 enabled = !running
             }
+
+            switch(
+                value = srvStore::promotedNotification,
+                icon = R.drawable.ic_baseline_flash_on,
+                title = R.string.promoted_notification,
+                summary = R.string.promoted_notification_summary
+            )
         }
 
         binding.content.addView(screen.root)

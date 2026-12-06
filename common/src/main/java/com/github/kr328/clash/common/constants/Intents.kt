@@ -16,6 +16,12 @@ object Intents {
     val ACTION_CLASH_STARTED = "$packageName.intent.action.CLASH_STARTED"
     val ACTION_CLASH_STOPPED = "$packageName.intent.action.CLASH_STOPPED"
     val ACTION_CLASH_REQUEST_STOP = "$packageName.intent.action.CLASH_REQUEST_STOP"
+
+    /**
+     * 请求对当前代理组做一次健康检查（延迟测试）。
+     * 通知上的「测延迟」按钮发出这个广播，由常驻的通知模块接收并执行。
+     */
+    val ACTION_URL_TEST = "$packageName.intent.action.URL_TEST"
     val ACTION_PROFILE_CHANGED = "$packageName.intent.action.PROFILE_CHANGED"
     val ACTION_PROFILE_UPDATE_COMPLETED = "$packageName.intent.action.PROFILE_UPDATE_COMPLETED"
     val ACTION_PROFILE_UPDATE_FAILED = "$packageName.intent.action.PROFILE_UPDATE_FAILED"
