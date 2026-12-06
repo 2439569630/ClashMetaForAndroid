@@ -157,13 +157,8 @@ jobs:
           cp "$APK" "dist/$NAME"
           cp "$APK" "dist/ClashMeta-arm64-v8a.apk"
 
-          # 应用内更新靠这个文件拿 versionCode（tag 里只有 2.11.37 这种名字）。
-          # 缺了它客户端会退回解析 tag，但就没法可靠判断"要不要更新"。
-          printf '{"versionName":"%s","versionCode":%s,"commit":"%s","builtAt":"%s"}\n' \
-            "$VERSION" "$VCODE" "${GITHUB_SHA:0:8}" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
-            > dist/version.json
-
           SIZE=$(du -h "$APK" | cut -f1)
+          BYTES=$(stat -c%s "$APK")
           SHA=$(sha256sum "$APK" | cut -d' ' -f1)
 
           # 与上一个 Release tag 对比，拿到真正的代码改动；
@@ -191,6 +186,24 @@ jobs:
           else
             echo "has_changes=true" >> "$GITHUB_OUTPUT"
           fi
+
+          # version.json 必须自包含：版本号、更新日志、APK 大小和 sha256。
+          #
+          # 客户端只靠这一个文件完成"要不要更新 + 下载哪个文件 + 校验"的全部决策，
+          # 而且它走的是 /releases/latest/download/ 这个普通资产地址，
+          # 不是 api.github.com —— 后者未认证只有 60 次/小时/IP，
+          # 国内移动网络大量用户共享出口 IP，配额几乎必然被耗光（HTTP 403）。
+          jq -n \
+            --arg versionName "$VERSION" \
+            --argjson versionCode "$VCODE" \
+            --arg commit "${GITHUB_SHA:0:8}" \
+            --arg builtAt "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
+            --argjson apkSize "$BYTES" \
+            --arg apkSha256 "$SHA" \
+            --arg notes "$CHANGES" \
+            '{versionName: $versionName, versionCode: $versionCode, commit: $commit,
+              builtAt: $builtAt, apkSize: $apkSize, apkSha256: $apkSha256, notes: $notes}' \
+            > dist/version.json
 
           {
             echo "## Clash Meta for Android v${VERSION}"

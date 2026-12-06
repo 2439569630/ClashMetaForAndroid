@@ -1,9 +1,7 @@
 package com.github.kr328.clash.design.update
 
-import com.github.kr328.clash.common.log.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -12,9 +10,7 @@ import java.net.URL
 /**
  * GitHub Release 里携带的版本信息。
  *
- * versionCode 用来判断"是否更新"。tag 里只有 2.11.37 这种名字，
- * 靠它比较容易出现同等版本重复提示，所以构建时会额外上传一个
- * version.json，里面写明 versionCode。
+ * 全部字段来自仓库里的 version.json 资产，客户端不需要调用 GitHub API。
  */
 data class UpdateInfo(
     val versionName: String,
@@ -25,61 +21,50 @@ data class UpdateInfo(
     val apkSha256: String?,
 )
 
-internal class GithubAsset(
-    val name: String,
-    val url: String,
-    val size: Long,
-    val sha256: String?,
-)
-
 /**
- * 直接从 GitHub Releases 拿最新版本，不需要任何自建服务器。
+ * 从 GitHub Releases 拿最新版本，完全不碰 api.github.com。
  *
- * 每次检查会发两个请求：
- *   1. /releases/latest       —— 拿到 tag、更新日志、资产列表
- *   2. version.json 资产      —— 拿到 versionCode 和准确的版本名
+ * 为什么不用 API：
+ * GitHub 未认证 API 的配额是 **60 次/小时/IP**。国内移动网络的出口 IP 由整段用户
+ * 共享（CGNAT），配额几乎必然被别人先耗光，表现为
+ * `HTTP 403 {"message":"API rate limit exceeded"}`。这不是偶发故障，是设计上的死路。
  *
- * GitHub 未认证调用限流是每小时 60 次，所以调用方必须做缓存
- * （见 [UpdateCache]），不要每次进应用都无脑请求。
+ * 改用两条普通资产地址：
+ *   /releases/latest/download/version.json            —— 版本、日志、大小、哈希
+ *   /releases/latest/download/ClashMeta-arm64-v8a.apk —— APK 本体
+ *
+ * `/releases/latest/download/...` 是文件下载而非 API 调用，不计入那个配额，
+ * 而且地址固定，永远指向最新一次发布。
  */
 object UpdateChecker {
     private const val OWNER = "2439569630"
     private const val REPO = "ClashMetaForAndroid"
 
-    private const val RELEASE_API = "https://api.github.com/repos/$OWNER/$REPO/releases/latest"
+    private const val BASE = "https://github.com/$OWNER/$REPO/releases/latest/download"
 
-    private const val ASSET_VERSION = "version.json"
-    private const val ASSET_APK_FIXED = "ClashMeta-arm64-v8a.apk"
+    private const val VERSION_URL = "$BASE/version.json"
+    private const val APK_URL = "$BASE/ClashMeta-arm64-v8a.apk"
 
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 30_000
 
     suspend fun fetchLatest(): UpdateInfo = withContext(Dispatchers.IO) {
-        val release = JSONObject(readText(open(RELEASE_API)))
-        val assets = release.optJSONArray("assets") ?: JSONArray()
+        val json = JSONObject(readText(open(VERSION_URL)))
 
-        // 固定名的那个优先，它才是 /releases/latest/download/ 指向的文件；
-        // 万一没传，退回带版本号的同名 APK。
-        val apk = findAsset(assets) { it == ASSET_APK_FIXED }
-            ?: findAsset(assets) { it.startsWith("ClashMeta-") && it.endsWith("-arm64-v8a.apk") }
-            ?: throw IOException("发布包里找不到 arm64-v8a 的 APK")
+        val versionCode = json.optLong("versionCode")
 
-        val version = findAsset(assets) { it == ASSET_VERSION }?.let { asset ->
-            runCatching { JSONObject(readText(open(asset.url))) }
-                .onFailure { Log.w("读取 version.json 失败，退回解析 tag", it) }
-                .getOrNull()
+        if (versionCode <= 0L) {
+            throw IOException("version.json 缺少有效的 versionCode")
         }
 
-        val tag = release.optString("tag_name").removePrefix("v")
-
         UpdateInfo(
-            versionName = version?.optString("versionName")?.takeIf { it.isNotEmpty() }
-                ?: tag.substringBefore('-'),
-            versionCode = version?.optLong("versionCode") ?: 0L,
-            notes = release.optString("body").trim(),
-            apkUrl = apk.url,
-            apkSize = apk.size,
-            apkSha256 = apk.sha256,
+            versionName = json.optString("versionName").ifEmpty { "?" },
+            versionCode = versionCode,
+            notes = json.optString("notes").trim(),
+            apkUrl = APK_URL,
+            apkSize = json.optLong("apkSize"),
+            apkSha256 = json.optString("apkSha256")
+                .takeIf { it.length == 64 },
         )
     }
 
@@ -87,9 +72,8 @@ object UpdateChecker {
      * 打开一个 GET 连接。
      *
      * 不用 HttpURLConnection 自带的自动重定向：GitHub 的资产地址会跳到
-     * release-assets.githubusercontent.com，而自动重定向在部分实现下会丢掉
-     * 自定义头，Range 一旦丢了断点续传就变成从头下载。
-     * 这里手动跟跳转，每一跳都重新带上 Range 和 UA。
+     * release-assets.githubusercontent.com，自动重定向在部分实现下会丢掉自定义头，
+     * Range 一旦丢了，断点续传就退化成从头下载。
      */
     internal fun open(url: String, rangeStart: Long = -1L): HttpURLConnection {
         var current = URL(url)
@@ -102,7 +86,6 @@ object UpdateChecker {
                 readTimeout = READ_TIMEOUT_MS
                 instanceFollowRedirects = false
                 setRequestProperty("User-Agent", "ClashMetaForAndroid")
-                setRequestProperty("Accept", "application/vnd.github+json")
 
                 if (rangeStart > 0L) {
                     setRequestProperty("Range", "bytes=$rangeStart-")
@@ -142,25 +125,4 @@ object UpdateChecker {
     } finally {
         connection.disconnect()
     }
-
-    private fun findAsset(array: JSONArray, predicate: (String) -> Boolean): GithubAsset? {
-        for (index in 0 until array.length()) {
-            val asset = parseAsset(array.getJSONObject(index))
-
-            if (predicate(asset.name)) return asset
-        }
-
-        return null
-    }
-
-    private fun parseAsset(json: JSONObject): GithubAsset = GithubAsset(
-        name = json.optString("name"),
-        url = json.optString("browser_download_url"),
-        size = json.optLong("size"),
-        // GitHub 返回形如 "sha256:abc..."，只保留摘要部分
-        sha256 = json.optString("digest")
-            .takeIf { it.startsWith("sha256:") }
-            ?.removePrefix("sha256:")
-            ?.takeIf { it.isNotEmpty() },
-    )
 }
