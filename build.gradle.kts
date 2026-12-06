@@ -61,8 +61,8 @@ subprojects {
             // 个人改版独立维护版本号：应用内更新靠 versionCode 判断新旧，
             // 如果一直沿用上游的 211037，所有构建的版本号都一样，永远不会提示更新。
             // 每次对外发布前在这里加一。
-            versionName = "2.11.40"
-            versionCode = 211040
+            versionName = "2.11.41"
+            versionCode = 211041
 
             resValue("string", "release_name", "v$versionName")
             resValue("integer", "release_code", "$versionCode")
