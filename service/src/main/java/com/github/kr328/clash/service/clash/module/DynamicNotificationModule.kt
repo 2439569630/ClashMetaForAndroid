@@ -27,8 +27,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import java.util.Locale
 import java.util.concurrent.TimeUnit
-import kotlin.math.roundToInt
 
 class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
     private val builder = NotificationCompat.Builder(service, StaticNotificationModule.CHANNEL_ID)
@@ -143,9 +143,9 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
         val now = Clash.queryTrafficNow()
         val total = Clash.queryTrafficTotal()
 
-        val uploading = formatSpeed(scaleRawTraffic(now ushr 32))
-        val downloading = formatSpeed(scaleRawTraffic(now and 0xFFFFFFFF))
-        val downloaded = formatSpeed(scaleRawTraffic(total and 0xFFFFFFFF))
+        val uploading = formatBytes(scaleRawTraffic(now ushr 32), 2)
+        val downloading = formatBytes(scaleRawTraffic(now and 0xFFFFFFFF), 2)
+        val downloaded = formatBytes(scaleRawTraffic(total and 0xFFFFFFFF), 1)
 
         val node = currentNode
 
@@ -168,12 +168,11 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
             // 胶囊只放一个国旗 emoji：左边是 smallIcon（应用 logo），右边是国旗。
             // 国旗是静态的，宽度天然固定，彻底避开数字宽度抖动的问题。
             .setContentTitle(flagOf(node?.first) ?: "运行中")
-            // 展开第二行：节点与延迟
-            .setSubText(
-                if (node != null) "${node.first} · ${node.second}ms" else ""
-            )
+            // 展开第二行：节点与延迟。节点名开头的国旗要剥掉，
+            // 否则会和上面那行的国旗重复显示两次。
+            .setSubText(nodeLabel(node))
             // 展开第三行：实时双向速度 + 本次内核启动以来的累计下载
-            .setContentText("↓$downloading ↑$uploading · 累计 $downloaded")
+            .setContentText("↓$downloading  ↑$uploading  ·  累计 $downloaded")
             .build()
 
         checkPromotion(notification)
@@ -249,53 +248,80 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
 }
 
 /**
- * 把字节数格式化成**固定宽度**的速度字符串，例如 "142K"、" 42K"、"  1K"。
+ * 把字节数格式化成带固定小数位的字符串，例如 "552.96K"、"54.32M"、"1.1M"。
  *
- * 关键约束：数字永远不超过 3 位。
- * 一旦换算后超过 1024 就进到下一个单位，所以不会出现 "1005B" 这种 4 位数——
- * 那正是之前胶囊被撑开的原因。
+ * 单位按 1024 进位，大于等于 1024 就进下一级，所以数字永远落在 1~1023 之间，
+ * 不会出现 "1005B" 这种 4 位数字（那正是之前胶囊被撑开的原因）。
  *
- * 不足 3 位用 figure space（U+2007，宽度等于一个数字）补齐，
- * 视觉上是右对齐，比补零好看，也不容易被 trim。
+ * @param bytes 字节数
+ * @param decimals 保留几位小数。速度用 2 位，累计流量用 1 位。
+ *
+ * 注意：这里不做等宽补位。胶囊里只放国旗（静态），不再需要靠补齐来防抖；
+ * 而展开卡片里补位会变成一串莫名其妙的空格，反而难看。
  */
-private fun formatSpeed(bytes: Long): String {
-    var value = bytes.toDouble()
+private fun formatBytes(bytes: Long, decimals: Int): String {
+    val safe = bytes.coerceAtLeast(0)
+
+    if (safe < 1024) return "${safe}B"
+
+    var value = safe.toDouble()
     var unit = "B"
 
-    if (value >= 1024) {
-        value /= 1024
-        unit = "K"
-    }
-    if (value >= 1024) {
-        value /= 1024
-        unit = "M"
-    }
-    if (value >= 1024) {
-        value /= 1024
-        unit = "G"
+    for (next in UNIT_STEPS) {
+        value /= 1024.0
+        unit = next
+
+        if (value < 1024.0) break
     }
 
-    val digits = value.roundToInt().coerceIn(0, 999).toString()
+    return String.format(Locale.US, "%.${decimals}f%s", value, unit)
+}
 
-    return digits.padStart(3, '\u2007') + unit
+private val UNIT_STEPS = listOf("K", "M", "G", "T")
+
+/**
+ * 从打包的 Traffic 里取出**真实字节数**。
+ *
+ * 编码在 core/src/main/cpp/bridge_helper.c 的 down_scale_traffic()：
+ * 高 2 位是单位档位，低 30 位是数值，且数值是**放大 100 倍**存的
+ * （为了让 553.04 KiB 这种两位小数不被整数截断）。
+ *
+ * 例：553 KiB 编码成 type=1、data=55296，还原必须写成
+ *     55296 * 1024 / 100 = 566231 字节
+ *
+ * 之前漏了最后的 /100，导致所有速度被放大 100 倍——0.54M/s 显示成 54M/s。
+ */
+private fun scaleRawTraffic(value: Long): Long {
+    val type = (value ushr 30) and 0x3L
+    val data = value and 0x3FFFFFFFL
+
+    // 注意 type=0（不足 1 KiB）是直接存原始字节、没有乘 100 的，
+    // 所以只有 1/2/3 三档需要把 100 除回来。
+    return when (type) {
+        1L -> data * 1024L / 100L
+        2L -> data * 1024L * 1024L / 100L
+        3L -> data * 1024L * 1024L * 1024L / 100L
+        else -> data
+    }
 }
 
 /**
- * 从打包的 Traffic 里取出原始字节数。
- * 与 core 模块 Traffic.kt 里的 scaleTraffic 同一套编码：
- * 高 2 位是单位倍率，低 30 位是数值。
+ * 展开卡片第二行：节点名 + 延迟。
+ *
+ * 节点名开头的国旗要剥掉，因为通知第一行（contentTitle）已经放了同一个国旗，
+ * 不剥就会连着两行都显示国旗，看起来像排版错乱。
  */
-private fun scaleRawTraffic(value: Long): Long {
-    val type = (value ushr 30) and 0x3
-    val data = value and 0x3FFFFFFF
+private fun nodeLabel(node: Pair<String, Int>?): String {
+    if (node == null) return ""
 
-    return when (type) {
-        0L -> data
-        1L -> data * 1024
-        2L -> data * 1024 * 1024
-        3L -> data * 1024 * 1024 * 1024
-        else -> 0
-    }
+    val name = node.first
+    val flag = flagOf(name)
+    val stripped = if (flag != null) name.removePrefix(flag).trimStart() else name
+
+    // 万一节点名只有国旗（剥完是空串），退回原名，总比显示一个孤零零的 "120ms" 好
+    val label = stripped.ifEmpty { name }
+
+    return "$label · ${node.second}ms"
 }
 
 /**
