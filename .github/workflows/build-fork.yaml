@@ -43,6 +43,10 @@ jobs:
         with:
           go-download-base-url: 'https://github.com/MetaCubeX/go/releases/download/build'
           go-version: '1.26'
+          # 仓库根目录没有 go.mod（在 core/src/*/golang/ 下），
+          # setup-go 内置缓存找不到依赖清单会报 "Restore cache failed"。
+          # 缓存由下方 actions/cache 步骤负责，这里直接关掉内置缓存。
+          cache: false
 
       # 给 Go 工具链打补丁，是交叉编译到 Android 的必要步骤
       - name: Apply Patches
@@ -102,7 +106,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | head -4
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: clash-meta-release-${{ github.sha }}
           path: app/build/**/apk/**/*.apk
