@@ -69,6 +69,11 @@ class UpdateFlow(
                 } catch (e: Exception) {
                     Log.w("检查更新失败", e)
 
+                    // 失败也记时间戳：静默检查据此退避，避免每次进页面都重试，
+                    // 把本来就紧张的配额或带宽耗在无效请求上。
+                    // 手动检查不受缓存限制，随时可以重试。
+                    uiStore.updateCheckedAt = System.currentTimeMillis()
+
                     onSummary(context.getString(R.string.update_current_version, currentName))
 
                     if (manual) {
