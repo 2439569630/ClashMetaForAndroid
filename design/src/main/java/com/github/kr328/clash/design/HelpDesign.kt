@@ -17,7 +17,6 @@ import com.github.kr328.clash.design.util.root
 class HelpDesign(
     context: Context,
     private val versionName: String,
-    private val coreVersion: String,
     private val onCheckUpdate: () -> Unit,
     openLink: (Uri) -> Unit,
 ) : Design<Unit>(context) {
@@ -42,12 +41,8 @@ class HelpDesign(
         binding.scrollRoot.bindAppBarElevation(binding.activityBarLayout)
 
         val screen = preferenceScreen(context) {
-            // 关于信息集中在这一页：应用版本、内核版本、检查更新，
-            // 再往下才是原有的帮助链接，不再单独做一个关于弹窗。
-            tips(R.string.about_version_summary) {
-                text = context.getString(R.string.about_version_summary, versionName, coreVersion)
-            }
-
+            // 关于信息集中在这一页：检查更新（摘要里带当前版本），
+            // 再往下是原有的文档与源码链接，不再单独做一个关于弹窗。
             category(R.string.update_category)
 
             updateItem = clickable(
