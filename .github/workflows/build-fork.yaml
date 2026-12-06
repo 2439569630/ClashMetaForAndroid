@@ -1,0 +1,106 @@
+name: Build Fork Release
+
+# 本 workflow 是 fork 专用的，不修改上游的三个 workflow，
+# 这样以后 merge upstream 时不会冲突。
+#
+# 触发方式：
+#   - push 到 main：自动构建
+#   - 手动触发：Actions 页面点 Run workflow
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**.md'
+      - 'apk-archive/**'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # 上游用的是 MetaCubeX 自建的 Go 下载源，必须沿用，
+      # 否则拿不到带自定义补丁的工具链。
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-download-base-url: 'https://github.com/MetaCubeX/go/releases/download/build'
+          go-version: '1.26'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      # keystore 不进仓库（私钥），从 secret 还原
+      - name: Restore keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::缺少 KEYSTORE_BASE64 secret"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > release.keystore
+
+      - name: Write signing properties
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          cat > signing.properties <<EOF
+          keystore.password=$SIGNING_STORE_PASSWORD
+          key.alias=$SIGNING_KEY_ALIAS
+          key.password=$SIGNING_KEY_PASSWORD
+          EOF
+
+      - name: Create local.properties
+        run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+
+      # 不跳过 downloadGeoFiles：assets 目录被 gitignore，
+      # CI 环境必须自己下载 GeoIP 数据。
+      - name: Build Release
+        run: |
+          ./gradlew --no-daemon app:assembleMetaRelease \
+            -Pandroid.injected.build.abi=arm64-v8a \
+            -Pandroid.injected.testOnly=false
+
+      - name: Verify signature
+        run: |
+          APK=$(find app/build/outputs/apk/meta/release -name "*.apk" | head -1)
+          echo "构建产物: $APK"
+          ls -lh "$APK"
+          "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | head -3
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: clash-meta-release-${{ github.sha }}
+          path: app/build/outputs/apk/meta/release/*.apk
+          retention-days: 30
+
+      - name: Summary
+        run: |
+          APK=$(find app/build/outputs/apk/meta/release -name "*.apk" | head -1)
+          SIZE=$(du -h "$APK" | cut -f1)
+          echo "### 构建完成" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| 项目 | 值 |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| 文件 | \`$(basename $APK)\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| 大小 | $SIZE |" >> $GITHUB_STEP_SUMMARY
+          echo "| Commit | \`${{ github.sha }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| 构建方式 | release（无 debug tag） |" >> $GITHUB_STEP_SUMMARY
