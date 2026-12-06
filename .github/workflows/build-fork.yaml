@@ -140,6 +140,7 @@ jobs:
       #   ClashMeta-arm64-v8a.apk            固定名，固定下载地址靠它
       # 同时生成 Release 说明（版本表 + 本次提交 + 安装步骤）
       - name: Prepare release asset
+        id: prep
         env:
           VERSION: ${{ steps.ver.outputs.version }}
           VCODE: ${{ steps.ver.outputs.code }}
@@ -169,7 +170,16 @@ jobs:
             | grep -vE '^(ci|docs|chore|build)(\(|:)' \
             | head -15 \
             | sed 's/^/- /')
-          [ -z "$CHANGES" ] && CHANGES="- 本次仅构建配置或文档调整，无代码改动"
+
+          # 只有 CI / 文档改动时不发 Release，避免同版本堆一堆内容相同的条目。
+          # 这种情况下仍然上传 artifact，需要的话可以从 Actions 页面取。
+          if [ -z "$CHANGES" ]; then
+            CHANGES="- 本次仅构建配置或文档调整，无代码改动"
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "本次无代码改动，跳过 Release"
+          else
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          fi
 
           {
             echo "## Clash Meta for Android v${VERSION}"
@@ -208,6 +218,8 @@ jobs:
           cat dist/release-notes.md
 
       - name: Publish Release
+        # 没有代码改动就不发版，固定下载地址继续指向上一个正式构建
+        if: steps.prep.outputs.has_changes == 'true'
         uses: softprops/action-gh-release@v2
         with:
           # 每次构建一个独立 tag，保留版本历史；
@@ -223,6 +235,13 @@ jobs:
         run: |
           APK=$(find app/build -name "*.apk" -path "*meta*release*" | head -1)
           SIZE=$(du -h "$APK" | cut -f1)
+
+          if [ "${{ steps.prep.outputs.has_changes }}" = "true" ]; then
+            RELEASE="[v${{ steps.ver.outputs.version }}-${{ steps.ver.outputs.short }}](https://github.com/${{ github.repository }}/releases/tag/v${{ steps.ver.outputs.version }}-${{ steps.ver.outputs.short }})"
+          else
+            RELEASE="未发布（无代码改动，仅上传 artifact）"
+          fi
+
           {
             echo "### 构建完成"
             echo ""
@@ -233,5 +252,5 @@ jobs:
             echo "| 大小 | $SIZE |"
             echo "| Commit | \`${{ github.sha }}\` |"
             echo "| Flavor | meta / release（无 debug tag） |"
-            echo "| Release | [v${{ steps.ver.outputs.version }}-${{ steps.ver.outputs.short }}](https://github.com/${{ github.repository }}/releases/tag/v${{ steps.ver.outputs.version }}-${{ steps.ver.outputs.short }}) |"
+            echo "| Release | $RELEASE |"
           } >> $GITHUB_STEP_SUMMARY
