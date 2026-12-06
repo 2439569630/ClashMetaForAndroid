@@ -189,7 +189,7 @@
             android:name=".HelpActivity"
             android:configChanges="uiMode"
             android:exported="false"
-            android:label="@string/help" />
+            android:label="@string/about" />
         <activity
             android:name=".FilesActivity"
             android:configChanges="uiMode"

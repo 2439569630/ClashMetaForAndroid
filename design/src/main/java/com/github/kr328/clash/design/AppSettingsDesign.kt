@@ -20,14 +20,10 @@ class AppSettingsDesign(
     behavior: Behavior,
     running: Boolean,
     onHideIconChange: (hide: Boolean) -> Unit,
-    private val currentVersionName: String,
-    private val onCheckUpdate: () -> Unit,
 ) : Design<AppSettingsDesign.Request>(context) {
     enum class Request {
         ReCreateAllActivities
     }
-
-    private var updateItem: ClickablePreference? = null
 
     private val binding = DesignSettingsCommonBinding
         .inflate(context.layoutInflater, context.root, false)
@@ -109,23 +105,8 @@ class AppSettingsDesign(
                 title = R.string.promoted_notification,
                 summary = R.string.promoted_notification_summary
             )
-
-            category(R.string.update_category)
-
-            updateItem = clickable(
-                title = R.string.check_update,
-                icon = R.drawable.ic_baseline_update,
-            ) {
-                summary = context.getString(R.string.update_current_version, currentVersionName)
-                clicked { onCheckUpdate() }
-            }
         }
 
         binding.content.addView(screen.root)
-    }
-
-    /** 由外部（Activity）在检查过程中改写，用来显示"正在检查…"或"有新版本" */
-    fun setUpdateSummary(text: CharSequence) {
-        updateItem?.summary = text
     }
 }
