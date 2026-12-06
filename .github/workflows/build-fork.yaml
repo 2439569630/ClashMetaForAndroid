@@ -116,40 +116,87 @@ jobs:
           path: app/build/**/apk/**/*.apk
           retention-days: 30
 
-      # 把产物整理成两个固定名字：
-      #   ClashMeta-<sha>-arm64-v8a.apk  按提交归档，方便回溯
-      #   ClashMeta-arm64-v8a.apk        固定名，滚动 Release 的永久下载地址靠它
+      # 版本号直接从 build.gradle.kts 读，避免两边手改不一致
+      - name: Read app version
+        id: ver
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' build.gradle.kts | head -1)
+          CODE=$(grep -oP 'versionCode = \K[0-9]+' build.gradle.kts | head -1)
+
+          [ -z "$VERSION" ] && VERSION="0.0.0"
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE"    >> "$GITHUB_OUTPUT"
+          echo "short=${GITHUB_SHA:0:8}"      >> "$GITHUB_OUTPUT"
+          echo "date=$(date -u '+%Y%m%d')"    >> "$GITHUB_OUTPUT"
+          echo "读取到版本: $VERSION ($CODE)"
+
+      # 把产物整理成两个名字：
+      #   ClashMeta-<version>-arm64-v8a.apk  带版本号，方便人认
+      #   ClashMeta-arm64-v8a.apk            固定名，固定下载地址靠它
+      # 同时生成 Release 说明（版本表 + 本次提交 + 安装步骤）
       - name: Prepare release asset
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          VCODE: ${{ steps.ver.outputs.code }}
         run: |
           APK=$(find app/build -name "*.apk" -path "*meta*release*" | head -1)
           mkdir -p dist
-          cp "$APK" "dist/ClashMeta-${GITHUB_SHA:0:8}-arm64-v8a.apk"
-          cp "$APK" "dist/ClashMeta-arm64-v8a.apk"
-          ls -lh dist/
 
-      # 滚动发布：固定 tag `latest`，每次构建覆盖里面的 APK。
-      # 好处是下载地址永远不变：
-      #   https://github.com/<owner>/<repo>/releases/latest/download/ClashMeta-arm64-v8a.apk
+          NAME="ClashMeta-${VERSION}-arm64-v8a.apk"
+          cp "$APK" "dist/$NAME"
+          cp "$APK" "dist/ClashMeta-arm64-v8a.apk"
+
+          SIZE=$(du -h "$APK" | cut -f1)
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+
+          {
+            echo "## Clash Meta for Android v${VERSION}"
+            echo ""
+            echo "个人改版 · 基于上游 v${VERSION} · 自动构建（meta / release，不含 debug tag）"
+            echo ""
+            echo "| 项目 | 值 |"
+            echo "|---|---|"
+            echo "| 版本 | \`v${VERSION}\`（versionCode ${VCODE}） |"
+            echo "| 提交 | [\`${GITHUB_SHA:0:8}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}) |"
+            echo "| 架构 | arm64-v8a |"
+            echo "| 大小 | ${SIZE} |"
+            echo "| SHA-256 | \`${SHA}\` |"
+            echo "| 构建时间 | $(date -u '+%Y-%m-%d %H:%M UTC') |"
+            echo ""
+            echo "### 本次更新"
+            echo ""
+            echo '```'
+            git log -8 --pretty=format:'%s  (%h)'
+            echo ""
+            echo '```'
+            echo ""
+            echo "### 安装"
+            echo ""
+            echo "1. 下载 \`${NAME}\`（或固定名 \`ClashMeta-arm64-v8a.apk\`）"
+            echo "2. 与已装版本签名一致时可直接覆盖；签名不同会报「签名不一致」，需先卸载（会清空订阅配置）"
+            echo "3. 装完启动代理，状态栏会出现实时更新胶囊"
+            echo ""
+            echo "---"
+            echo ""
+            echo "完整改动见 [MODIFICATIONS.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/MODIFICATIONS.md)，"
+            echo "源码见 [仓库](https://github.com/${GITHUB_REPOSITORY})，遵循 GPL-3.0。"
+            echo ""
+            echo "> 固定下载地址 \`/releases/latest/download/ClashMeta-arm64-v8a.apk\` 始终指向最新一次构建。"
+          } > dist/release-notes.md
+
+          ls -lh dist/
+          echo "--- 说明预览 ---"
+          cat dist/release-notes.md
+
       - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: Latest build
-          # GPL-3.0：仓库公开且包含构建所用的完整源码，符合分发义务
-          body: |
-            Clash Meta for Android 个人改版，自动构建产物。
-
-            | 项目 | 值 |
-            |---|---|
-            | 提交 | `${{ github.sha }}` |
-            | Flavor | meta / release（无 debug tag） |
-            | 架构 | arm64-v8a |
-            | 构建时间 | ${{ github.event.repository.updated_at }} |
-
-            完整改动见 [MODIFICATIONS.md](https://github.com/${{ github.repository }}/blob/main/MODIFICATIONS.md)，
-            源码见 [仓库](https://github.com/${{ github.repository }})（GPL-3.0）。
-
-            > 每次 push 到 main 都会覆盖这里的 APK，下载地址保持不变。
+          # 每次构建一个独立 tag，保留版本历史；
+          # /releases/latest 会自动指向最新这个，固定下载地址不受影响
+          tag_name: v${{ steps.ver.outputs.version }}-${{ steps.ver.outputs.short }}
+          name: v${{ steps.ver.outputs.version }} · ${{ steps.ver.outputs.short }} · ${{ steps.ver.outputs.date }}
+          body_path: dist/release-notes.md
           files: dist/*.apk
           make_latest: true
           overwrite_files: true
@@ -163,8 +210,10 @@ jobs:
             echo ""
             echo "| 项目 | 值 |"
             echo "|---|---|"
+            echo "| 版本 | v${{ steps.ver.outputs.version }}（${{ steps.ver.outputs.code }}） |"
             echo "| 文件 | \`$(basename $APK)\` |"
             echo "| 大小 | $SIZE |"
             echo "| Commit | \`${{ github.sha }}\` |"
             echo "| Flavor | meta / release（无 debug tag） |"
+            echo "| Release | [v${{ steps.ver.outputs.version }}-${{ steps.ver.outputs.short }}](https://github.com/${{ github.repository }}/releases/tag/v${{ steps.ver.outputs.version }}-${{ steps.ver.outputs.short }}) |"
           } >> $GITHUB_STEP_SUMMARY
