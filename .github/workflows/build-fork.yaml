@@ -1,7 +1,7 @@
 name: Build Fork Release
 
 # fork 专用构建流程。步骤与上游 build-pre-release.yaml 保持一致，
-# 但改为构建 meta flavor，且不发布 Release（只上传 artifact）。
+# 但改为构建 meta flavor，且构建成功后自动发布到滚动 Release（tag: latest）。
 #
 # 关键点：
 #   - 不用 setup-android，runner 自带 SDK
@@ -21,6 +21,10 @@ on:
 jobs:
   BuildForkRelease:
     runs-on: ubuntu-latest
+
+    # 发布 Release 需要写权限
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout Repository
@@ -111,6 +115,44 @@ jobs:
           name: clash-meta-release-${{ github.sha }}
           path: app/build/**/apk/**/*.apk
           retention-days: 30
+
+      # 把产物整理成两个固定名字：
+      #   ClashMeta-<sha>-arm64-v8a.apk  按提交归档，方便回溯
+      #   ClashMeta-arm64-v8a.apk        固定名，滚动 Release 的永久下载地址靠它
+      - name: Prepare release asset
+        run: |
+          APK=$(find app/build -name "*.apk" -path "*meta*release*" | head -1)
+          mkdir -p dist
+          cp "$APK" "dist/ClashMeta-${GITHUB_SHA:0:8}-arm64-v8a.apk"
+          cp "$APK" "dist/ClashMeta-arm64-v8a.apk"
+          ls -lh dist/
+
+      # 滚动发布：固定 tag `latest`，每次构建覆盖里面的 APK。
+      # 好处是下载地址永远不变：
+      #   https://github.com/<owner>/<repo>/releases/latest/download/ClashMeta-arm64-v8a.apk
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest build
+          # GPL-3.0：仓库公开且包含构建所用的完整源码，符合分发义务
+          body: |
+            Clash Meta for Android 个人改版，自动构建产物。
+
+            | 项目 | 值 |
+            |---|---|
+            | 提交 | `${{ github.sha }}` |
+            | Flavor | meta / release（无 debug tag） |
+            | 架构 | arm64-v8a |
+            | 构建时间 | ${{ github.event.repository.updated_at }} |
+
+            完整改动见 [MODIFICATIONS.md](https://github.com/${{ github.repository }}/blob/main/MODIFICATIONS.md)，
+            源码见 [仓库](https://github.com/${{ github.repository }})（GPL-3.0）。
+
+            > 每次 push 到 main 都会覆盖这里的 APK，下载地址保持不变。
+          files: dist/*.apk
+          make_latest: true
+          overwrite_files: true
 
       - name: Summary
         run: |
