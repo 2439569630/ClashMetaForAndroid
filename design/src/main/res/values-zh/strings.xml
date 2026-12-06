@@ -302,4 +302,5 @@
     <string name="update_download_cancelled">已取消下载，半成品已保留，下次可续传</string>
     <string name="update_download_failed">下载失败：%1$s</string>
     <string name="update_need_permission">需要先允许本应用「安装未知应用」</string>
+    <string name="about_version_summary">应用 v%1$s · 内核 %2$s</string>
 </resources>

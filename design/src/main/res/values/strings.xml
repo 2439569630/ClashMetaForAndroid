@@ -393,4 +393,5 @@
     <string name="update_download_cancelled">Download cancelled. Partial file kept for resume.</string>
     <string name="update_download_failed">Download failed: %1$s</string>
     <string name="update_need_permission">Allow installing unknown apps for this app first</string>
+    <string name="about_version_summary">App v%1$s · Core %2$s</string>
 </resources>
