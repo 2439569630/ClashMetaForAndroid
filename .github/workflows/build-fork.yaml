@@ -95,7 +95,7 @@ jobs:
 
       - name: Verify APK
         run: |
-          APK=$(find app/build/outputs/apk/meta/release -name "*.apk" | head -1)
+          APK=$(find app/build -name "*.apk" -path "*meta*release*" | head -1)
           echo "产物: $APK"
           ls -lh "$APK"
           echo "--- 签名信息 ---"
@@ -105,12 +105,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: clash-meta-release-${{ github.sha }}
-          path: app/build/outputs/apk/meta/release/*.apk
+          path: app/build/**/apk/**/*.apk
           retention-days: 30
 
       - name: Summary
         run: |
-          APK=$(find app/build/outputs/apk/meta/release -name "*.apk" | head -1)
+          APK=$(find app/build -name "*.apk" -path "*meta*release*" | head -1)
           SIZE=$(du -h "$APK" | cut -f1)
           {
             echo "### 构建完成"
