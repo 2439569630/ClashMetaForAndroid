@@ -152,6 +152,12 @@ jobs:
           cp "$APK" "dist/$NAME"
           cp "$APK" "dist/ClashMeta-arm64-v8a.apk"
 
+          # 应用内更新靠这个文件拿 versionCode（tag 里只有 2.11.37 这种名字）。
+          # 缺了它客户端会退回解析 tag，但就没法可靠判断"要不要更新"。
+          printf '{"versionName":"%s","versionCode":%s,"commit":"%s","builtAt":"%s"}\n' \
+            "$VERSION" "$VCODE" "${GITHUB_SHA:0:8}" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
+            > dist/version.json
+
           SIZE=$(du -h "$APK" | cut -f1)
           SHA=$(sha256sum "$APK" | cut -d' ' -f1)
 
@@ -227,7 +233,9 @@ jobs:
           tag_name: v${{ steps.ver.outputs.version }}-${{ steps.ver.outputs.short }}
           name: v${{ steps.ver.outputs.version }} · ${{ steps.ver.outputs.short }} · ${{ steps.ver.outputs.date }}
           body_path: dist/release-notes.md
-          files: dist/*.apk
+          files: |
+            dist/*.apk
+            dist/version.json
           make_latest: true
           overwrite_files: true
 

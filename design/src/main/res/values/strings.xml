@@ -375,4 +375,22 @@
     <string name="shortcut_start_long">Start Clash service</string>
     <string name="shortcut_stop_short">Stop Clash</string>
     <string name="shortcut_stop_long">Stop Clash service</string>
+    <string name="update_category">Update</string>
+    <string name="check_update">Check for updates</string>
+    <string name="update_current_version">Current version v%1$s</string>
+    <string name="update_checking">Checking...</string>
+    <string name="update_new_available">New version v%1$s, tap to view</string>
+    <string name="update_is_latest">Already on the latest version (v%1$s)</string>
+    <string name="update_check_failed">Update check failed: %1$s</string>
+    <string name="update_available_title">Version %1$s available</string>
+    <string name="update_no_notes">This build has no release notes.</string>
+    <string name="update_download">Download and install</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading_title">Downloading update</string>
+    <string name="update_preparing">Preparing...</string>
+    <string name="update_progress">%1$s / %2$s</string>
+    <string name="update_progress_unknown">Downloaded %1$s</string>
+    <string name="update_download_cancelled">Download cancelled. Partial file kept for resume.</string>
+    <string name="update_download_failed">Download failed: %1$s</string>
+    <string name="update_need_permission">Allow installing unknown apps for this app first</string>
 </resources>

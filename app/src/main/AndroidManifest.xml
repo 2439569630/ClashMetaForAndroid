@@ -28,6 +28,10 @@
     <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- 应用内更新：从 GitHub Release 下载 APK 后交给系统安装器。
+         Android 8.0+ 还需用户在系统设置里单独允许「安装未知应用」。 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <application
         android:name=".MainApplication"
         android:allowBackup="true"
@@ -229,5 +233,17 @@
                 <data android:scheme="android_secret_code" android:host="252746382" />
             </intent-filter>
         </receiver>
+
+        <!-- 应用内更新：把 cacheDir/update 下的 APK 以 content:// 形式交给系统安装器。
+             exported=false + grantUriPermissions，只有拿到临时授权的安装器能读。 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
     </application>
 </manifest>

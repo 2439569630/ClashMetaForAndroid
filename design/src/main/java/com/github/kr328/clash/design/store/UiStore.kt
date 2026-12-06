@@ -78,6 +78,24 @@ class UiStore(context: Context) {
         defaultValue = false,
     )
 
+    /** 上次成功检查更新的时间戳。用来把 GitHub 请求限制在 12 小时一次。 */
+    var updateCheckedAt: Long by store.long(
+        key = "update_checked_at",
+        defaultValue = 0L,
+    )
+
+    /** 上次检查到的最新 versionCode，0 表示还没查过。 */
+    var updateLatestCode: Long by store.long(
+        key = "update_latest_code",
+        defaultValue = 0L,
+    )
+
+    /** 上次检查到的最新版本名，设置项上直接拿来显示。 */
+    var updateLatestName: String by store.string(
+        key = "update_latest_name",
+        defaultValue = "",
+    )
+
     companion object {
         private const val PREFERENCE_NAME = "ui"
 
