@@ -15,10 +15,11 @@ import (
 )
 
 const (
-	// 默认测速目标：Cloudflare 的下载测速端点，可返回任意指定字节数。
-	defaultBandwidthTestURL = "https://speed.cloudflare.com/__down?bytes=104857600"
 	// 默认下载流量上限：2 MiB。
 	defaultBandwidthLimitBytes int64 = 2 << 20
+	// 默认测速目标：Cloudflare 的下载测速端点。
+	// 注意：bytes 参数不能超过约 50MB，否则端点返回 403；这里直接用 2MB，与下载上限一致。
+	defaultBandwidthTestURL = "https://speed.cloudflare.com/__down?bytes=2097152"
 	// 硬超时：15 秒，防止慢节点或假活节点卡死。
 	defaultBandwidthTimeout = 15 * time.Second
 )
