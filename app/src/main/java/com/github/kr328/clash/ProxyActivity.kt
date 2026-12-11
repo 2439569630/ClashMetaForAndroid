@@ -3,12 +3,15 @@ package com.github.kr328.clash
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.core.Clash
+import com.github.kr328.clash.design.R
 import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.core.model.ProxySort
 import com.github.kr328.clash.design.ProxyDesign
 import com.github.kr328.clash.design.model.ProxyState
+import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.util.withClash
 import kotlinx.coroutines.CancellationException
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -133,6 +136,51 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                                 }
                             }
                         }
+                        is ProxyDesign.Request.BandwidthTest -> {
+                            launch {
+                                val groupName = it.name.ifEmpty { names.firstOrNull() ?: "" }
+                                if (groupName.isEmpty()) return@launch
+
+                                design.showToast(
+                                    getString(R.string.bandwidth_testing),
+                                    ToastDuration.Short
+                                )
+
+                                try {
+                                    val result = withClash { bandwidthTest(groupName) }
+                                    if (result.success) {
+                                        val speed = formatSpeed(result.bps)
+                                        val used = formatBytes(result.bytes)
+                                        design.showToast(
+                                            getString(
+                                                R.string.bandwidth_result,
+                                                result.node,
+                                                used,
+                                                result.elapsedMs,
+                                                speed
+                                            ),
+                                            ToastDuration.Long
+                                        )
+                                    } else {
+                                        design.showToast(
+                                            getString(
+                                                R.string.bandwidth_test_failed,
+                                                result.error ?: "unknown error"
+                                            ),
+                                            ToastDuration.Long
+                                        )
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Log.w("Bandwidth test failed", e)
+                                    design.showToast(
+                                        getString(R.string.bandwidth_test_failed, e.message ?: "unknown error"),
+                                        ToastDuration.Long
+                                    )
+                                }
+                            }
+                        }
                         is ProxyDesign.Request.PatchMode -> {
                             design.showModeSwitchTips()
 
@@ -148,5 +196,21 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                 }
             }
         }
+    }
+}
+
+private fun formatSpeed(bps: Double): String {
+    return when {
+        bps >= 1_000_000 -> String.format(Locale.getDefault(), "%.2f MB/s", bps / 1_000_000.0)
+        bps >= 1_000 -> String.format(Locale.getDefault(), "%.0f KB/s", bps / 1_000.0)
+        else -> String.format(Locale.getDefault(), "%.0f B/s", bps)
+    }
+}
+
+private fun formatBytes(bytes: Long): String {
+    return when {
+        bytes >= 1_000_000 -> String.format(Locale.getDefault(), "%.2f MB", bytes / 1_000_000.0)
+        bytes >= 1_000 -> String.format(Locale.getDefault(), "%.0f KB", bytes / 1_000.0)
+        else -> "$bytes B"
     }
 }
