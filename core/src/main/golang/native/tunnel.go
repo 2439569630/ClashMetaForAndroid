@@ -105,6 +105,13 @@ func updateProvider(completable unsafe.Pointer, pType C.c_string, name C.c_strin
 	}(C.GoString(pType), C.GoString(name))
 }
 
+//export bandwidthTest
+func bandwidthTest(name C.c_string, limitBytes C.longlong) *C.char {
+	result := tunnel.BandwidthTest(C.GoString(name), int64(limitBytes))
+
+	return marshalJson(result)
+}
+
 //export suspend
 func suspend(suspended C.int) {
 	tunnel.Suspend(suspended != 0)

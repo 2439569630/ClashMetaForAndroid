@@ -202,6 +202,20 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeHealthCheckAll(JNIEnv *env,
     healthCheckAll();
 }
 
+JNIEXPORT jstring JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeBandwidthTest(JNIEnv *env, jobject thiz,
+                                                                   jstring name, jlong limit_bytes) {
+    TRACE_METHOD();
+
+    scoped_string _name = get_string(name);
+    scoped_string response = bandwidthTest(_name, (long long) limit_bytes);
+
+    if (response == NULL)
+        return NULL;
+
+    return new_string(response);
+}
+
 JNIEXPORT jboolean JNICALL
 Java_com_github_kr328_clash_core_bridge_Bridge_nativePatchSelector(JNIEnv *env, jobject thiz,
                                                                    jstring selector, jstring name) {

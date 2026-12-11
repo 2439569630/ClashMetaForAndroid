@@ -4,8 +4,10 @@ import com.github.kr328.clash.core.bridge.*
 import com.github.kr328.clash.core.model.*
 import com.github.kr328.clash.core.util.parseInetSocketAddress
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -127,6 +129,17 @@ object Clash {
 
     fun healthCheckAll() {
         Bridge.nativeHealthCheckAll()
+    }
+
+    /**
+     * 对当前节点做一次下载测速。同步 JNI 调用最多阻塞 15 秒，必须放在 IO 线程。
+     *
+     * @param name 组名或节点名（组名时走组内当前选中的节点）
+     * @param limitBytes 下载流量上限，<= 0 时使用内核默认值 2MiB
+     */
+    suspend fun bandwidthTest(name: String, limitBytes: Long = 0L): BandwidthResult = withContext(Dispatchers.IO) {
+        val json = Bridge.nativeBandwidthTest(name, limitBytes)
+        Json.Default.decodeFromString(BandwidthResult.serializer(), json)
     }
 
     fun patchSelector(selector: String, name: String): Boolean {

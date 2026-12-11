@@ -29,6 +29,9 @@ class ProxyMenu(
         item.isChecked = !item.isChecked
 
         when (item.itemId) {
+            R.id.bandwidth_test -> {
+                requests.trySend(ProxyDesign.Request.BandwidthTest(uiStore.proxyLastGroup))
+            }
             R.id.not_selectable -> {
                 uiStore.proxyExcludeNotSelectable = item.isChecked
 

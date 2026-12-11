@@ -36,6 +36,7 @@ class ProxyDesign(
         data class Reload(val index: Int) : Request()
         data class Select(val index: Int, val name: String) : Request()
         data class UrlTest(val index: Int) : Request()
+        data class BandwidthTest(val name: String) : Request()
     }
 
     private val binding = DesignProxyBinding

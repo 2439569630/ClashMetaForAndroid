@@ -72,6 +72,10 @@ class ClashManager(private val context: Context) : IClashManager,
         return Clash.healthCheck(group).await()
     }
 
+    override suspend fun bandwidthTest(name: String): BandwidthResult {
+        return Clash.bandwidthTest(name)
+    }
+
     override suspend fun updateProvider(type: Provider.Type, name: String) {
         return Clash.updateProvider(type, name).await()
     }
